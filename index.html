@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Antigravity Clipper — Zero-Token Selective Exporter</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --text: #1e293b; --muted: #64748b;
+    --border: #e2e8f0; --accent: #2563eb; --accent-soft: #eff6ff;
+    --danger: #dc2626; --success: #16a34a; --hover: #f8fafc;
+    --shadow: 0 1px 3px rgba(15,23,42,.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  /* Top bar */
+  .topbar {
+    height: 54px; background: #0f172a; color: #fff; padding: 0 18px;
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .badge {
+    font-size: 11px; font-weight: 600; background: #1e40af; color: #dbeafe;
+    padding: 2px 8px; border-radius: 999px;
+  }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .lang-btn {
+    background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.22);
+    border-radius: 7px; padding: 4px 10px; cursor: pointer; font-size: 12.5px;
+  }
+  .lang-btn:hover { background: rgba(255,255,255,.2); }
+
+  /* 3-pane layout */
+  .workspace { flex: 1; display: grid; grid-template-columns: 300px 1fr 290px; min-height: 0; }
+  .pane { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+  .pane:last-child { border-right: none; }
+  .pane-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .pane-title { font-weight: 700; font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; }
+  .pane-body { flex: 1; overflow-y: auto; padding: 10px 12px; }
+
+  input[type="text"], textarea {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font-size: 13px; color: var(--text); outline: none; font-family: inherit;
+  }
+  input[type="text"]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+
+  /* Conversation list */
+  .conv-item {
+    padding: 10px 11px; border-radius: 9px; cursor: pointer; border: 1px solid transparent;
+    margin-bottom: 6px; transition: background .12s, border-color .12s;
+  }
+  .conv-item:hover { background: var(--hover); border-color: var(--border); }
+  .conv-item.active { background: var(--accent-soft); border-color: #93c5fd; }
+  .conv-title {
+    font-weight: 600; font-size: 13px; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .conv-meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; }
+
+  /* Center turns */
+  .center-pane { background: var(--bg); }
+  .center-head { background: var(--panel); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip-btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 4px 10px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+  }
+  .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .sel-count { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+
+  .turn-card {
+    background: #fff; border: 1.5px solid var(--border); border-radius: 11px;
+    margin-bottom: 10px; padding: 12px 14px; transition: border-color .12s, box-shadow .12s;
+    box-shadow: var(--shadow);
+  }
+  .turn-card.selected { border-color: var(--accent); background: #fafcff; }
+  .turn-top {
+    display: flex; align-items: flex-start; gap: 10px; cursor: pointer; user-select: none;
+  }
+  .turn-chk { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+  .turn-info { flex: 1; min-width: 0; }
+  .turn-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .turn-num {
+    font-size: 11.5px; font-weight: 700; color: var(--accent);
+    background: var(--accent-soft); padding: 1px 7px; border-radius: 6px;
+  }
+  .turn-tags { display: flex; gap: 6px; font-size: 11px; color: var(--muted); }
+  .turn-q {
+    font-weight: 600; color: #0f172a; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  }
+  .turn-a {
+    margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+    color: #334155; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  }
+  .turn-a.clamped {
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .expand-link {
+    display: inline-block; margin-top: 4px; font-size: 12px; color: var(--accent); cursor: pointer;
+  }
+  .thumb-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .thumb-row img { height: 54px; border-radius: 6px; border: 1px solid var(--border); }
+
+  /* Right export panel */
+  .opt-group { margin-bottom: 14px; }
+  .opt-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; letter-spacing: .03em; }
+  .chk-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; font-size: 13px; }
+  .chk-row input { width: 15px; height: 15px; accent-color: var(--accent); }
+  .primary-btn {
+    width: 100%; border: none; border-radius: 9px; padding: 10px 12px; margin-bottom: 8px;
+    font-size: 13.5px; font-weight: 600; cursor: pointer; transition: opacity .15s;
+  }
+  .primary-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-html { background: #2563eb; color: #fff; }
+  .btn-pdf  { background: #0f172a; color: #fff; }
+  .btn-md   { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .btn-copy { background: #f1f5f9; color: #1e293b; border: 1px solid var(--border); }
+  .primary-btn:hover:not(:disabled) { opacity: .9; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; color: #fff; padding: 9px 18px; border-radius: 999px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">
+    <span>Antigravity Clipper</span>
+    <span class="badge">100% Local · 0 Token</span>
+  </div>
+  <div class="top-actions">
+    <button class="lang-btn" id="btn-refresh" onclick="loadConversations()">↻ Refresh</button>
+    <button class="lang-btn" id="btn-lang" onclick="toggleLang()">EN / 中文</button>
+  </div>
+</div>
+
+<div class="workspace">
+  <!-- Left: Conversation list -->
+  <aside class="pane">
+    <div class="pane-head">
+      <div class="pane-title">
+        <span data-i18n="conv_list">历史对话</span>
+        <span id="conv-count" style="color:var(--muted);font-weight:500;">0</span>
+      </div>
+      <input type="text" id="conv-search" placeholder="搜索对话标题..." oninput="renderConvList()" />
+    </div>
+    <div class="pane-body" id="conv-list"></div>
+  </aside>
+
+  <!-- Center: Turn selector -->
+  <section class="pane center-pane">
+    <div class="pane-head center-head">
+      <div class="toolbar">
+        <button class="chip-btn" onclick="selectAll(true)" data-i18n="sel_all">全选</button>
+        <button class="chip-btn" onclick="selectAll(false)" data-i18n="sel_none">清空</button>
+        <button class="chip-btn" onclick="invertSelection()" data-i18n="sel_inv">反选</button>
+        <input type="text" id="turn-search" style="width:190px;padding:4px 9px;" placeholder="筛选本会话轮次..." oninput="renderTurns()" />
+        <span class="sel-count" id="sel-count">0 / 0</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);" data-i18n="shift_tip">
+        提示：按住 Shift 点击可快速连选一段连续轮次
+      </div>
+    </div>
+    <div class="pane-body" id="turn-list">
+      <div class="empty" data-i18n="pick_conv">请在左侧选择一条历史对话</div>
+    </div>
+  </section>
+
+  <!-- Right: Export & Privacy controls -->
+  <aside class="pane">
+    <div class="pane-head">
+      <div class="pane-title" data-i18n="export_panel">导出与隐私脱敏</div>
+    </div>
+    <div class="pane-body">
+      <div class="opt-group">
+        <div class="opt-label" data-i18n="doc_title">导出标题</div>
+        <input type="text" id="opt-title" placeholder="自动使用首条提问..." />
+      </div>
+
+      <div class="opt-group">
+        <div class="opt-label" data-i18n="content_opts">包含内容</div>
+        <label class="chk-row"><input type="checkbox" id="opt-user" checked /> <span data-i18n="inc_user">用户提问</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-ai" checked /> <span data-i18n="inc_ai">AI 最终回复</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-media" checked /> <span data-i18n="inc_media">上传的图片（HTML内嵌）</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-ts" checked /> <span data-i18n="inc_ts">时间戳</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-think" /> <span data-i18n="inc_think">思考过程 (Thinking)</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-tools" /> <span data-i18n="inc_tools">工具调用摘要</span></label>
+      </div>
+
+      <div class="opt-group">
+        <div class="opt-label" data-i18n="privacy_opts">一键隐私脱敏（本地替换）</div>
+        <label class="chk-row"><input type="checkbox" id="opt-r-paths" checked /> <span data-i18n="r_paths">隐藏本地文件路径</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-r-ips" checked /> <span data-i18n="r_ips">隐藏 IP 地址</span></label>
+        <label class="chk-row"><input type="checkbox" id="opt-r-emails" /> <span data-i18n="r_emails">隐藏邮箱地址</span></label>
+        <textarea id="opt-r-custom" rows="2" placeholder="自定义屏蔽词（逗号分隔，如账号/姓名）"></textarea>
+      </div>
+
+      <div class="opt-group">
+        <div class="opt-label" data-i18n="export_actions">0 Token 立即导出</div>
+        <button class="primary-btn btn-html" id="btn-html" disabled onclick="doExport('html')" data-i18n="exp_html">下载离线精美 HTML（微信直发可看）</button>
+        <button class="primary-btn btn-pdf" id="btn-pdf" disabled onclick="doPrintPdf()" data-i18n="exp_pdf">打开预览并另存为 PDF</button>
+        <button class="primary-btn btn-md" id="btn-md" disabled onclick="doExport('markdown')" data-i18n="exp_md">下载纯净 Markdown (.md)</button>
+        <button class="primary-btn btn-copy" id="btn-copy" disabled onclick="doCopyMarkdown()" data-i18n="exp_copy">复制选中 Markdown 到剪贴板</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  zh: {
+    conv_list: "历史对话", sel_all: "全选", sel_none: "清空", sel_inv: "反选",
+    shift_tip: "提示：按住 Shift 点击可快速连选一段连续轮次",
+    pick_conv: "请在左侧选择一条历史对话", export_panel: "导出与隐私脱敏",
+    doc_title: "导出标题", content_opts: "包含内容",
+    inc_user: "用户提问", inc_ai: "AI 最终回复", inc_media: "上传的图片（HTML内嵌）",
+    inc_ts: "时间戳", inc_think: "思考过程 (Thinking)", inc_tools: "工具调用摘要",
+    privacy_opts: "一键隐私脱敏（本地替换）",
+    r_paths: "隐藏本地文件路径", r_ips: "隐藏 IP 地址", r_emails: "隐藏邮箱地址",
+    export_actions: "0 Token 立即导出",
+    exp_html: "下载离线精美 HTML（微信直发可看）",
+    exp_pdf: "打开预览并另存为 PDF",
+    exp_md: "下载纯净 Markdown (.md)",
+    exp_copy: "复制选中 Markdown 到剪贴板",
+    search_conv: "搜索对话标题...", search_turn: "筛选本会话轮次...",
+    custom_redact_ph: "自定义屏蔽词（逗号分隔，如账号/姓名）",
+    turns_unit: "轮", copied: "已复制 Markdown 到剪贴板！", exported: "导出成功！",
+    expand: "展开全文", collapse: "收起",
+  },
+  en: {
+    conv_list: "Conversations", sel_all: "All", sel_none: "None", sel_inv: "Invert",
+    shift_tip: "Tip: Hold Shift + click to select a contiguous range of turns",
+    pick_conv: "Select a conversation on the left", export_panel: "Export & Privacy",
+    doc_title: "Export Title", content_opts: "Include Content",
+    inc_user: "User messages", inc_ai: "Assistant replies", inc_media: "Uploaded images (embed in HTML)",
+    inc_ts: "Timestamps", inc_think: "Thinking process", inc_tools: "Tool call summary",
+    privacy_opts: "Local Privacy Redaction",
+    r_paths: "Mask local file paths", r_ips: "Mask IPv4 addresses", r_emails: "Mask email addresses",
+    export_actions: "Export (Zero Token)",
+    exp_html: "Download Standalone HTML",
+    exp_pdf: "Preview & Print to PDF",
+    exp_md: "Download Clean Markdown (.md)",
+    exp_copy: "Copy Markdown to Clipboard",
+    search_conv: "Search conversations...", search_turn: "Filter turns...",
+    custom_redact_ph: "Custom words to mask (comma-separated)",
+    turns_unit: "turns", copied: "Markdown copied to clipboard!", exported: "Exported!",
+    expand: "Show more", collapse: "Collapse",
+  }
+};
+
+let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+let conversations = [];
+let activeConv = null;
+let selectedIndices = new Set();
+let lastClickedTurn = null;
+let expandedTurns = new Set();
+
+function t(k) { return (I18N[lang] && I18N[lang][k]) || k; }
+function applyLang() {
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  document.getElementById("conv-search").placeholder = t("search_conv");
+  document.getElementById("turn-search").placeholder = t("search_turn");
+  document.getElementById("opt-r-custom").placeholder = t("custom_redact_ph");
+  renderConvList();
+  renderTurns();
+}
+function toggleLang() { lang = lang === "zh" ? "en" : "zh"; applyLang(); }
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+async function loadConversations() {
+  const res = await fetch("/api/conversations");
+  const data = await res.json();
+  conversations = data.conversations || [];
+  document.getElementById("conv-count").textContent = conversations.length;
+  renderConvList();
+  if (!activeConv && conversations.length > 0) {
+    openConversation(conversations[0].id);
+  }
+}
+
+function renderConvList() {
+  const q = (document.getElementById("conv-search").value || "").trim().toLowerCase();
+  const box = document.getElementById("conv-list");
+  box.innerHTML = "";
+  const filtered = conversations.filter(c => !q || c.title.toLowerCase().includes(q) || c.id.includes(q));
+  filtered.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "conv-item" + (activeConv && activeConv.id === c.id ? " active" : "");
+    div.onclick = () => openConversation(c.id);
+    div.innerHTML = `
+      <div class="conv-title"></div>
+      <div class="conv-meta"><span>${c.turns} ${t("turns_unit")} · ${c.size_kb} KB</span><span>${c.updated_at}</span></div>
+    `;
+    div.querySelector(".conv-title").textContent = c.title;
+    box.appendChild(div);
+  });
+}
+
+async function openConversation(id) {
+  const res = await fetch("/api/conversation/" + encodeURIComponent(id));
+  activeConv = await res.json();
+  selectedIndices = new Set();
+  lastClickedTurn = null;
+  expandedTurns = new Set();
+  document.getElementById("opt-title").value = activeConv.title || "";
+  document.getElementById("turn-search").value = "";
+  renderConvList();
+  renderTurns();
+}
+
+function updateButtons() {
+  const total = activeConv ? activeConv.turns.length : 0;
+  const cnt = selectedIndices.size;
+  document.getElementById("sel-count").textContent = `${cnt} / ${total}`;
+  ["btn-html", "btn-pdf", "btn-md", "btn-copy"].forEach(id => {
+    document.getElementById(id).disabled = cnt === 0;
+  });
+}
+
+function toggleTurn(idx, ev) {
+  if (ev && ev.shiftKey && lastClickedTurn !== null) {
+    const a = Math.min(lastClickedTurn, idx);
+    const b = Math.max(lastClickedTurn, idx);
+    for (let k = a; k <= b; k++) selectedIndices.add(k);
+  } else {
+    if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+    else selectedIndices.add(idx);
+  }
+  lastClickedTurn = idx;
+  renderTurns();
+}
+
+function selectAll(flag) {
+  if (!activeConv) return;
+  const q = (document.getElementById("turn-search").value || "").trim().toLowerCase();
+  activeConv.turns.forEach(turn => {
+    if (q && !(turn.user_text + " " + turn.assistant_text).toLowerCase().includes(q)) return;
+    if (flag) selectedIndices.add(turn.index);
+    else selectedIndices.delete(turn.index);
+  });
+  renderTurns();
+}
+
+function invertSelection() {
+  if (!activeConv) return;
+  activeConv.turns.forEach(turn => {
+    if (selectedIndices.has(turn.index)) selectedIndices.delete(turn.index);
+    else selectedIndices.add(turn.index);
+  });
+  renderTurns();
+}
+
+function renderTurns() {
+  const box = document.getElementById("turn-list");
+  if (!activeConv) { updateButtons(); return; }
+  const q = (document.getElementById("turn-search").value || "").trim().toLowerCase();
+  box.innerHTML = "";
+
+  activeConv.turns.forEach(turn => {
+    if (q && !(turn.user_text + " " + turn.assistant_text).toLowerCase().includes(q)) return;
+    const isSel = selectedIndices.has(turn.index);
+    const isExp = expandedTurns.has(turn.index);
+    const card = document.createElement("div");
+    card.className = "turn-card" + (isSel ? " selected" : "");
+
+    const top = document.createElement("div");
+    top.className = "turn-top";
+    top.onclick = (e) => {
+      if (e.target.classList.contains("expand-link")) return;
+      toggleTurn(turn.index, e);
+    };
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "turn-chk";
+    chk.checked = isSel;
+    chk.onclick = (e) => { e.stopPropagation(); toggleTurn(turn.index, e); };
+
+    const info = document.createElement("div");
+    info.className = "turn-info";
+
+    const tags = [];
+    if (turn.timestamp) tags.push(turn.timestamp);
+    if (turn.tool_calls && turn.tool_calls.length) tags.push(`⚙ ${turn.tool_calls.length}`);
+    if (turn.user_media && turn.user_media.length) tags.push(`🖼 ${turn.user_media.length}`);
+
+    const hdr = document.createElement("div");
+    hdr.className = "turn-header";
+    hdr.innerHTML = `<span class="turn-num">#${turn.index}</span><span class="turn-tags">${tags.join(" · ")}</span>`;
+    info.appendChild(hdr);
+
+    const qDiv = document.createElement("div");
+    qDiv.className = "turn-q";
+    qDiv.textContent = turn.user_text || "(Image / Attachment only)";
+    info.appendChild(qDiv);
+
+    if (turn.user_media && turn.user_media.length) {
+      const tr = document.createElement("div");
+      tr.className = "thumb-row";
+      turn.user_media.forEach(m => {
+        if (!m.exists) return;
+        const img = document.createElement("img");
+        img.src = `/api/media?conv=${encodeURIComponent(activeConv.id)}&name=${encodeURIComponent(m.name)}`;
+        tr.appendChild(img);
+      });
+      info.appendChild(tr);
+    }
+
+    if (turn.assistant_text) {
+      const aDiv = document.createElement("div");
+      aDiv.className = "turn-a" + (isExp ? "" : " clamped");
+      aDiv.textContent = turn.assistant_text;
+      info.appendChild(aDiv);
+
+      if (turn.assistant_text.length > 220) {
+        const lk = document.createElement("span");
+        lk.className = "expand-link";
+        lk.textContent = isExp ? t("collapse") : t("expand");
+        lk.onclick = (e) => {
+          e.stopPropagation();
+          if (expandedTurns.has(turn.index)) expandedTurns.delete(turn.index);
+          else expandedTurns.add(turn.index);
+          renderTurns();
+        };
+        info.appendChild(lk);
+      }
+    }
+
+    top.appendChild(chk);
+    top.appendChild(info);
+    card.appendChild(top);
+    box.appendChild(card);
+  });
+
+  updateButtons();
+}
+
+function getExportOptions() {
+  return {
+    custom_title: document.getElementById("opt-title").value.trim(),
+    include_user: document.getElementById("opt-user").checked,
+    include_assistant: document.getElementById("opt-ai").checked,
+    include_media: document.getElementById("opt-media").checked,
+    include_timestamps: document.getElementById("opt-ts").checked,
+    include_thinking: document.getElementById("opt-think").checked,
+    include_tools: document.getElementById("opt-tools").checked,
+    redact_paths: document.getElementById("opt-r-paths").checked,
+    redact_ips: document.getElementById("opt-r-ips").checked,
+    redact_emails: document.getElementById("opt-r-emails").checked,
+    custom_redact: document.getElementById("opt-r-custom").value,
+  };
+}
+
+async function doExport(format) {
+  if (!activeConv || selectedIndices.size === 0) return;
+  const res = await fetch("/api/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      conversation_id: activeConv.id,
+      selected_indices: Array.from(selectedIndices).sort((a, b) => a - b),
+      format,
+      preview: true,
+      options: getExportOptions(),
+    }),
+  });
+  const data = await res.json();
+  const mime = format === "html" ? "text/html;charset=utf-8" : "text/markdown;charset=utf-8";
+  const blob = new Blob([data.content], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = data.filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(t("exported"));
+}
+
+async function doPrintPdf() {
+  if (!activeConv || selectedIndices.size === 0) return;
+  const res = await fetch("/api/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      conversation_id: activeConv.id,
+      selected_indices: Array.from(selectedIndices).sort((a, b) => a - b),
+      format: "html",
+      preview: true,
+      options: getExportOptions(),
+    }),
+  });
+  const data = await res.json();
+  const win = window.open("", "_blank");
+  win.document.open();
+  win.document.write(data.content);
+  win.document.close();
+  setTimeout(() => win.print(), 350);
+}
+
+async function doCopyMarkdown() {
+  if (!activeConv || selectedIndices.size === 0) return;
+  const res = await fetch("/api/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      conversation_id: activeConv.id,
+      selected_indices: Array.from(selectedIndices).sort((a, b) => a - b),
+      format: "markdown",
+      preview: true,
+      options: getExportOptions(),
+    }),
+  });
+  const data = await res.json();
+  await navigator.clipboard.writeText(data.content);
+  showToast(t("copied"));
+}
+
+applyLang();
+loadConversations();
+</script>
+</body>
+</html>
